@@ -1,0 +1,25 @@
+ZOOKEEPER-3769: Leader election does not complete when leader is killed (3-node cluster)
+
+Description:
+In a cluster with three nodes, node3 is the leader and the other nodes are followers.
+If I stop node3, the other two nodes do not finish the leader election.
+
+Environment: ZK 3.5.7, OpenJDK 12.0.2, CentOS 7.
+
+Observed behavior:
+- After killing node3 (leader), both node1 and node2 start leader election but node1 never receives votes from node2 (while node2 receives votes from node1).
+- Only node2 periodically tries to reconnect to node3; node1 does not realize the connection to node3 is broken.
+- If node3 is brought back, it becomes leader, node2 follower, and node1 still does not finish election. Restarting node1 makes it join the cluster (connection from 1 to 2 needs a "refresh").
+
+Relevant error in node1 log (03/24/20 11:16:16):
+[WorkerReceiver[myid=1]] ERROR - Thread Thread[WorkerReceiver[myid=1],5,main] died
+java.nio.BufferUnderflowException: null
+ at java.nio.HeapByteBuffer.get(HeapByteBuffer.java:178)
+ at java.nio.ByteBuffer.get(ByteBuffer.java:762)
+ at org.apache.zookeeper.server.quorum.FastLeaderElection$Messenger$WorkerReceiver.run(FastLeaderElection.java:278)
+
+Another observed exception in similar scenarios:
+java.lang.NegativeArraySizeException: -1082130432
+ at org.apache.zookeeper.server.quorum.FastLeaderElection$Messenger$WorkerReceiver.run(FastLeaderElection.java:276)
+
+Component: leaderElection. Affects: 3.5.7. Fixed in: 3.5.8, 3.6.1, 3.7.0.
